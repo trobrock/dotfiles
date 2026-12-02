@@ -17,7 +17,15 @@ set -f
   /^\+/ {
     text = substr($0, 2)
     n = line++
-    whole = (file ~ /\.lua$/) ? (text ~ /^[ \t]*--/) : (text ~ /^[ \t]*(#|\/\/|-#|\/\*|\*[ \/]|\*$)/)
+    if (file ~ /\.haml$/) {
+      whole = (text ~ /^[ \t]*-#/)
+    } else if (file ~ /\.(css|scss)$/) {
+      whole = (text ~ /^[ \t]*(\/\/|\/\*|\*[ \/]|\*$)/)
+    } else if (file ~ /\.lua$/) {
+      whole = (text ~ /^[ \t]*--/)
+    } else {
+      whole = (text ~ /^[ \t]*(#|\/\/|-#|\/\*|\*[ \/]|\*$)/)
+    }
     trailing = 0
     if (!whole && file !~ /\.lua$/ && match(text, /[ \t](#|\/\/)[ \t]/)) {
       before = substr(text, 1, RSTART)
