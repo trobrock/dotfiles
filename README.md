@@ -83,7 +83,7 @@ The shared Notch config defines two provider-isolated profiles:
 | Roles | Personal model | Work model | Thinking |
 | --- | --- | --- | --- |
 | Lead, researcher, product, architect, designer, reviewer, security | `gpt-6-astra` | `claude-fable-5-1` | High |
-| Developer, QA, release | `gpt-5.6-sol` | `claude-opus-5-5` | Medium |
+| Developer, QA, release | `gpt-6.2-sol` | `claude-opus-5-5` | Medium |
 | Explorer, documentation | `gpt-5.6-luna` | `claude-sonnet-5-5` | Low |
 
 The explorer handles routine file discovery and known code paths. The researcher handles deep investigation, competing approaches, and unresolved technical questions. No junior developer role is configured. Explicit model/thinking overrides still take precedence.

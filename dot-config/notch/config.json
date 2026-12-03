@@ -74,22 +74,22 @@
   "profiles": {
     "personal": {
       "provider": "openai-codex",
-      "model": "gpt-5.6-sol",
+      "model": "gpt-6.2-sol",
       "thinking_level": "medium",
       "allowed_providers": [
         "openai-codex",
         "claude-agent"
       ],
       "role_models": {
-        "lead": "gpt-5.6-sol",
+        "lead": "gpt-6.2-sol",
         "researcher": "gpt-6.2-astra",
         "architect": "gpt-6.2-astra",
         "designer": "gpt-6.2-astra",
-        "developer": "gpt-5.6-sol",
-        "qa": "gpt-5.6-sol",
-        "reviewer": "gpt-5.6-sol",
+        "developer": "gpt-6.2-sol",
+        "qa": "gpt-6.2-sol",
+        "reviewer": "gpt-6.2-sol",
         "security": "gpt-6.2-astra",
-        "release": "gpt-5.6-sol",
+        "release": "gpt-6.2-sol",
         "documentation": "gpt-5.6-luna",
         "explorer": "gpt-5.6-luna"
       }
