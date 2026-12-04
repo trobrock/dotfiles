@@ -36,9 +36,16 @@ Use project-specific judgment for tests, PR wording, merge strategy, and failure
   - If more than one plausible PR appears, stop and ask.
 - If no PR exists, create one against the repo's default branch. Title < 70 chars. Body has a `## Summary` bullet list and a `## Test plan` checklist. Derive both from the actual diff across all commits on the branch (not just the latest).
 
+## Resolve conflicts with the PR base
+
+- Check mergeability before waiting for CI and again if GitHub blocks the merge. Use the PR's actual base branch (usually `main`), not a stale local copy. If the PR conflicts with the base, or branch protection requires it to be up to date, resolve that automatically as part of `/ship`.
+- Start from a clean working tree. Fetch the latest base from its remote and merge it into the current feature branch. Do not rebase or force-push. Resolve conflicts by preserving the intent of both changes, not by blindly taking one side. Stage resolved files by name, finish the merge commit, and run the relevant checks for the integration.
+- Push the updated branch and use the same PR. Stop any `/ship` check monitor still watching the old head, then return to step 4 and start a fresh monitor. Do not rely on checks from before the push. Once the new checks pass, retry the merge without asking. If the base moves again and causes a new conflict, repeat with the newer base; do not retry the same blocked state unchanged.
+- Ask only if you cannot determine a safe resolution, the resolution would discard user work, or another guardrail blocks progress.
+
 ## 4. Wait for checks
 
-- Prefer the `monitor_github_pr_checks` tool over manual `gh pr checks` polling. Start one monitor for the PR and wait for the agent to be woken when checks finish or fail.
+- Prefer the `monitor_github_pr_checks` tool over manual `gh pr checks` polling. Start one monitor for the current PR head and wait for the agent to be woken when checks finish or fail.
 - If the monitor reports no checks yet, queued, pending, or another transient non-final state, keep waiting with the monitor/check rollup rather than polling repeatedly in chat.
 - If no CI is configured for the repo, continue to merge after confirming the PR/check rollup says there are no required checks.
 
@@ -61,7 +68,7 @@ Use project-specific judgment for tests, PR wording, merge strategy, and failure
 
 ## Continuation rule
 
-- Creating a branch, making a commit, pushing, opening/finding a PR, or seeing checks pending is not a stopping point. Keep going until the PR is merged or a guardrail requires asking the user.
+- Creating a branch, making a commit, pushing, opening/finding a PR, seeing checks pending, or finding a conflict with the PR base is not a stopping point. Keep going until the PR is merged or a guardrail requires asking the user.
 - If a command returns a transient/non-final state, inspect the PR/check rollup and continue with the appropriate wait/fix/merge path rather than stopping.
 
 ## Guardrails (repeat — do not break these)
@@ -71,4 +78,4 @@ Use project-specific judgment for tests, PR wording, merge strategy, and failure
 - Never `git add -A`, `git add .`, or `git add -f`.
 - Never stage plaintext secrets or key files. Tracked encrypted Rails credential files may be staged by their exact paths when intentionally changed.
 - Never `git restore`, `git reset --hard`, or `git checkout --` to discard user changes.
-- If anything unexpected appears (unfamiliar files, diverged branch, existing merge conflict), stop and ask.
+- If unexpected changes, a branch diverged from its push remote, or an unresolved merge from before `/ship` appears, stop and ask. A conflict created by `/ship` while merging the PR base is expected; resolve it as described above.
