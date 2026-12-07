@@ -78,7 +78,8 @@
       "thinking_level": "medium",
       "allowed_providers": [
         "openai-codex",
-        "claude-agent"
+        "claude-agent",
+        "openrouter"
       ],
       "role_models": {
         "lead": "gpt-6.2-sol",
