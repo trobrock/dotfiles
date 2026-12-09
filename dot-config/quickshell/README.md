@@ -160,11 +160,11 @@ fallbacks. Credentials come from each provider's existing login and are never
 written into this repository.
 
 The AI dashboard runs `ai-usage update` every 15 minutes and keeps the last
-valid Claude, Codex, and Fireworks record if one collector fails. It includes
-subscription limits and resets, seven-day/model token charts, prepaid balance,
-and local usage from native CLIs, OMP, and OpenCode. Left-click opens the
-dashboard, and middle-click changes provider. Refresh inside the panel forces a
-rescan.
+valid Claude, Codex, Fireworks, and OpenCode Go record if one collector fails.
+It includes subscription limits and resets, seven-day/model token charts,
+prepaid balance, and local usage from native CLIs, OMP, and OpenCode. Left-click
+opens the dashboard, and middle-click changes provider. Refresh inside the panel
+forces a rescan.
 
 Optional runtime configuration is environment-only:
 
@@ -175,11 +175,15 @@ AI_USAGE_SYNC_DEVICE_ID=laptop
 AI_USAGE_SYNC_FILE_NAME=laptop.json
 ```
 
-Omit `AI_USAGE_SYNC_DIR` to keep cross-device aggregation off. Fireworks can
-read its existing `FIREWORKS_API_KEY`, `firectl`, or OpenCode login and optional
-funding metadata from `~/.config/quickshell-agent-usage/fireworks.json`.
-Provider collectors and assets are adapted from Omarchy Quattro under MIT;
-exact source commits and license text are recorded beside the vendored files.
+Omit `AI_USAGE_SYNC_DIR` to keep cross-device aggregation off. OpenCode Go
+reads `OPENCODE_API_KEY`, falling back to the private `.zsh_secrets` file made
+by `bin/ss`, and shows its 5-hour, weekly, and monthly subscription limits.
+Fireworks can read its existing `FIREWORKS_API_KEY`, `firectl`, or OpenCode login
+and optional funding metadata from
+`~/.config/quickshell-agent-usage/fireworks.json`. The Claude, Codex, and
+Fireworks collectors and their assets are adapted from Omarchy Quattro under
+MIT; exact source commits and license text are recorded beside the vendored
+files.
 
 ## Todoist
 

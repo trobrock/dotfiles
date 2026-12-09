@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 SCHEMA_VERSION = 1
-KNOWN_PROVIDERS = ("claude", "codex", "fireworks")
+KNOWN_PROVIDERS = ("claude", "codex", "fireworks", "opencode-go")
 SAFE_ID = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 SAFE_DEVICE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$")
 SAFE_FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,94}\.json$")
@@ -78,6 +78,13 @@ def safe_help(value: Any, provider_id: str) -> str:
             "Run `codex login` to authenticate.",
             "Run `codex login` to refresh your sign-in and restore limits.",
             "codex not found in PATH",
+        },
+        "opencode-go": {
+            "Waiting for auth", "OpenCode rejected the API key",
+            "OpenCode Go subscription required", "OpenCode Go usage request failed",
+            "Could not reach OpenCode Go", "OpenCode Go returned an invalid usage response",
+            "OpenCode Go unavailable",
+            "Set OPENCODE_API_KEY or refresh ~/.zsh_secrets with bin/ss.",
         },
         "fireworks": {
             "Fireworks unavailable", "Balance unavailable",
@@ -375,6 +382,7 @@ def provider_environment(provider_id: str) -> dict[str, str]:
     provider_vars = {
         "claude": {"CLAUDE_CONFIG_DIR"},
         "codex": {"CODEX_HOME"},
+        "opencode-go": {"OPENCODE_API_KEY"},
         "fireworks": {
             "FIREWORKS_API_KEY", "FIREWORKS_ACCOUNT_ID", "FIREWORKS_AUTH_PATH",
             "FIREWORKS_CONFIG_PATH",
