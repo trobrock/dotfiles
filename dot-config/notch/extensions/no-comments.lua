@@ -2,6 +2,9 @@
 -- a session starts are left alone.
 
 local find_script = [=[
+root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+home=$(CDPATH= cd -P "${HOME:-/}" 2>/dev/null && pwd -P)
+[ "$root" != "$home" ] || exit 0
 base=$(git merge-base HEAD "$(git symbolic-ref -q --short refs/remotes/origin/HEAD || echo origin/main)" 2>/dev/null) || base=$1
 [ -n "$base" ] || exit 0
 globs="*.rb *.rake *.ru Gemfile Rakefile *.haml *.py *.go *.rs *.lua *.js *.jsx *.ts *.tsx *.css *.scss *.yml *.yaml *.sh"
