@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Name=T3 Code
+Comment=T3 Code web app
+Exec=webapp-launch https://app.t3.codes/ --class=T3Code
+TryExec=webapp-launch
+Terminal=false
+Type=Application
+Icon=applications-development
+Categories=Development;
+StartupNotify=true
+StartupWMClass=T3Code

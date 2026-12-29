@@ -81,5 +81,6 @@ cask "orbstack"
 cask "raycast"
 cask "slack"
 cask "superwhisper"
+cask "t3-code" if Hardware::CPU.intel? # No standalone T3 Code service runtime for Intel Macs.
 cask "tailscale-app"
 cask "whatsapp"

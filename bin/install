@@ -397,6 +397,30 @@ install_notch() {
   notch extensions sync
 }
 
+install_t3_code() (
+  # Upstream ships the desktop app, but no standalone service runtime, for Intel Macs.
+  if [ "$(uname -s)" = "Darwin" ] && [ "$(uname -m)" = "x86_64" ]; then
+    log "T3 Code is installed as a desktop app on Intel Macs."
+    return 0
+  fi
+
+  local bin_dir="${T3CODE_INSTALL_BIN_DIR:-$HOME/.local/bin}"
+  local t3="$bin_dir/t3"
+  export PATH="$bin_dir:$PATH"
+
+  if [ ! -x "$t3" ]; then
+    log "Installing the T3 Code CLI..."
+    set -o pipefail
+    if ! curl --proto '=https' --proto-redir '=https' -fsSL https://t3.codes/install.sh | sh; then
+      log_error "T3 Code CLI installation failed."
+      return 1
+    fi
+  fi
+
+  log "Enabling the T3 Code user service..."
+  "$t3" service install
+)
+
 init_1password() {
   if [ "$(uname)" = "Linux" ]; then
     if [ ! -f "$HOME/.config/1Password/settings/settings.json" ] ; then
@@ -1044,3 +1068,5 @@ elif [ "$(uname)" = "Darwin" ]; then
   setup_ssh_agent_darwin
   setup_desktop_darwin
 fi
+
+install_t3_code
