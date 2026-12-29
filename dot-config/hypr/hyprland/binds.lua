@@ -5,98 +5,107 @@ local browser = "uwsm app -- chromium"
 local file_manager = "uwsm app -- dolphin"
 local password_manager = "1password"
 
-hl.bind("SUPER + SHIFT + P", hl.dsp.window.pseudo())
-hl.bind("SUPER + P", hl.dsp.layout("togglesplit"))
-hl.bind("SUPER + F", hl.dsp.window.fullscreen())
+local function bind(keys, description, action, flags)
+    local options = { description = description }
+    for key, value in pairs(flags or {}) do
+        options[key] = value
+    end
+    hl.bind(keys, action, options)
+end
 
-hl.bind("SUPER + Q", hl.dsp.exec_cmd(terminal))
-hl.bind("SUPER + W", hl.dsp.window.close())
-hl.bind("SUPER + Space", hl.dsp.global("quickshell:launcher"))
-hl.bind("SUPER + Return", hl.dsp.exec_cmd(browser))
+bind("SUPER + SHIFT + P", "Toggle pseudo-tiling", hl.dsp.window.pseudo())
+bind("SUPER + P", "Toggle split direction", hl.dsp.layout("togglesplit"))
+bind("SUPER + F", "Toggle fullscreen", hl.dsp.window.fullscreen())
+
+bind("SUPER + Q", "Open terminal", hl.dsp.exec_cmd(terminal))
+bind("SUPER + W", "Close window", hl.dsp.window.close())
+bind("SUPER + Space", "Open application launcher", hl.dsp.global("quickshell:launcher"))
+bind("SUPER + SHIFT + slash", "Search keyboard shortcuts", hl.dsp.global("quickshell:shortcuts"))
+bind("SUPER + Return", "Open Chromium", hl.dsp.exec_cmd(browser))
 
 -- Lock and power menu
-hl.bind("SUPER + ESCAPE", hl.dsp.exec_cmd("/usr/bin/hyprlock"))
-hl.bind("SUPER + SHIFT + ESCAPE", hl.dsp.global("quickshell:power-menu"))
-hl.bind("SUPER + CTRL + ESCAPE", hl.dsp.global("quickshell:power-menu"))
+bind("SUPER + ESCAPE", "Lock screen", hl.dsp.exec_cmd("/usr/bin/hyprlock"))
+bind("SUPER + SHIFT + ESCAPE", "Open power menu", hl.dsp.global("quickshell:power-menu"))
+bind("SUPER + CTRL + ESCAPE", "Open power menu", hl.dsp.global("quickshell:power-menu"))
 
-hl.bind("SUPER + E", hl.dsp.exec_cmd(file_manager))
-hl.bind("SUPER + V", hl.dsp.window.float())
-hl.bind("SUPER + T", hl.dsp.exec_cmd(terminal .. " -e btop"))
-hl.bind("SUPER + D", hl.dsp.exec_cmd(terminal .. " -e lazydocker"))
-hl.bind("SUPER + slash", hl.dsp.exec_cmd(password_manager))
-hl.bind("SUPER + B", hl.dsp.global("quickshell:bluetooth"))
-hl.bind("SUPER + N", hl.dsp.global("quickshell:wifi"))
+bind("SUPER + E", "Browse files", hl.dsp.exec_cmd(file_manager))
+bind("SUPER + V", "Toggle floating window", hl.dsp.window.float())
+bind("SUPER + T", "Open system monitor (btop)", hl.dsp.exec_cmd(terminal .. " -e btop"))
+bind("SUPER + D", "Open Docker dashboard (lazydocker)", hl.dsp.exec_cmd(terminal .. " -e lazydocker"))
+bind("SUPER + slash", "Open 1Password", hl.dsp.exec_cmd(password_manager))
+bind("SUPER + B", "Open Bluetooth menu", hl.dsp.global("quickshell:bluetooth"))
+bind("SUPER + N", "Open Wi-Fi menu", hl.dsp.global("quickshell:wifi"))
 hl.bind("SUPER + SHIFT + B", hl.dsp.exec_cmd("uwsm app -- /opt/google/chrome/chrome --app=https://3.basecamp.com/5732210"))
 
 -- Groups
-hl.bind("SUPER + g", hl.dsp.group.toggle())
-hl.bind("SUPER + CTRL + l", hl.dsp.group.next())
-hl.bind("SUPER + CTRL + h", hl.dsp.group.prev())
+bind("SUPER + g", "Toggle window group", hl.dsp.group.toggle())
+bind("SUPER + CTRL + l", "Focus next window in group", hl.dsp.group.next())
+bind("SUPER + CTRL + h", "Focus previous window in group", hl.dsp.group.prev())
 
 -- Clipboard history
-hl.bind("SUPER + SHIFT + C", hl.dsp.global("quickshell:clipboard"))
+bind("SUPER + SHIFT + C", "Search clipboard history", hl.dsp.global("quickshell:clipboard"))
 
 -- Notifications
-hl.bind("SUPER + comma", hl.dsp.global("quickshell:notifications-dismiss"))
-hl.bind("SUPER + SHIFT + comma", hl.dsp.global("quickshell:notifications-clear"))
-hl.bind("SUPER + CTRL + comma", hl.dsp.global("quickshell:notifications-dnd"))
+bind("SUPER + comma", "Dismiss notification", hl.dsp.global("quickshell:notifications-dismiss"))
+bind("SUPER + SHIFT + comma", "Clear notifications", hl.dsp.global("quickshell:notifications-clear"))
+bind("SUPER + CTRL + comma", "Toggle Do Not Disturb", hl.dsp.global("quickshell:notifications-dnd"))
 
 -- Move focus with Super + vim keys
 local directions = { h = "left", j = "down", k = "up", l = "right" }
 for key, direction in pairs(directions) do
-    hl.bind("SUPER + " .. key, hl.dsp.focus({ direction = direction }))
-    hl.bind("SUPER + SHIFT + " .. key, hl.dsp.window.move({ direction = direction, group_aware = true }))
+    bind("SUPER + " .. key, "Focus window to the " .. direction, hl.dsp.focus({ direction = direction }))
+    bind("SUPER + SHIFT + " .. key, "Move window " .. direction, hl.dsp.window.move({ direction = direction, group_aware = true }))
 end
 
 -- Switch workspaces and move windows with Super + [1-9]
 for workspace = 1, 9 do
     local key = tostring(workspace)
-    hl.bind("SUPER + " .. key, hl.dsp.focus({ workspace = workspace }))
-    hl.bind("SUPER + SHIFT + " .. key, hl.dsp.window.move({ workspace = workspace }))
+    bind("SUPER + " .. key, "Switch to workspace " .. workspace, hl.dsp.focus({ workspace = workspace }))
+    bind("SUPER + SHIFT + " .. key, "Move window to workspace " .. workspace, hl.dsp.window.move({ workspace = workspace }))
 end
 
 -- Screenshots
-hl.bind("code:110", hl.dsp.exec_cmd("hyprshot -m region"))
-hl.bind("SHIFT + code:110", hl.dsp.exec_cmd("hyprshot -m window"))
-hl.bind("PRINT", hl.dsp.exec_cmd("hyprshot -m region"))
-hl.bind("SHIFT + PRINT", hl.dsp.exec_cmd("hyprshot -m window"))
+bind("code:110", "Capture region screenshot", hl.dsp.exec_cmd("hyprshot -m region"))
+bind("SHIFT + code:110", "Capture window screenshot", hl.dsp.exec_cmd("hyprshot -m window"))
+bind("PRINT", "Capture region screenshot", hl.dsp.exec_cmd("hyprshot -m region"))
+bind("SHIFT + PRINT", "Capture window screenshot", hl.dsp.exec_cmd("hyprshot -m window"))
 
 -- Screen recording (re-press any recording bind to stop)
-hl.bind("SUPER + SHIFT + R", hl.dsp.exec_cmd("~/.config/scripts/record-screen mp4"))
-hl.bind("SUPER + SHIFT + G", hl.dsp.exec_cmd("~/.config/scripts/record-screen gif"))
-hl.bind("SUPER + SHIFT + W", hl.dsp.exec_cmd("~/.config/scripts/record-screen mp4 --with-desktop-audio --with-microphone-audio --with-webcam"))
+bind("SUPER + SHIFT + R", "Start or stop screen recording (MP4)", hl.dsp.exec_cmd("~/.config/scripts/record-screen mp4"))
+bind("SUPER + SHIFT + G", "Start or stop screen recording (GIF)", hl.dsp.exec_cmd("~/.config/scripts/record-screen gif"))
+bind("SUPER + SHIFT + W", "Start or stop screen recording with desktop audio, mic and webcam", hl.dsp.exec_cmd("~/.config/scripts/record-screen mp4 --with-desktop-audio --with-microphone-audio --with-webcam"))
 
 -- Special workspaces
-hl.bind("SUPER + grave", hl.dsp.workspace.toggle_special("dotfiles-agent"))
-hl.bind("SUPER + S", hl.dsp.workspace.toggle_special("magic"))
-hl.bind("SUPER + SHIFT + S", hl.dsp.window.move({ workspace = "special:magic" }))
-hl.bind("SUPER + TAB", hl.dsp.workspace.toggle_special("typingmind"))
-hl.bind("SUPER + SHIFT + TAB", hl.dsp.window.move({ workspace = "special:typingmind" }))
+bind("SUPER + grave", "Toggle Notch console", hl.dsp.workspace.toggle_special("dotfiles-agent"))
+bind("SUPER + S", "Toggle Magic workspace", hl.dsp.workspace.toggle_special("magic"))
+bind("SUPER + SHIFT + S", "Move window to Magic workspace", hl.dsp.window.move({ workspace = "special:magic" }))
+bind("SUPER + TAB", "Toggle TypingMind workspace", hl.dsp.workspace.toggle_special("typingmind"))
+bind("SUPER + SHIFT + TAB", "Move window to TypingMind workspace", hl.dsp.window.move({ workspace = "special:typingmind" }))
 
 -- Scroll through existing workspaces
-hl.bind("SUPER + mouse_down", hl.dsp.focus({ workspace = "e+1" }))
-hl.bind("SUPER + mouse_up", hl.dsp.focus({ workspace = "e-1" }))
+bind("SUPER + mouse_down", "Focus next workspace", hl.dsp.focus({ workspace = "e+1" }))
+bind("SUPER + mouse_up", "Focus previous workspace", hl.dsp.focus({ workspace = "e-1" }))
 
 -- Move and resize windows with the mouse
-hl.bind("SUPER + mouse:272", hl.dsp.window.drag(), { mouse = true })
-hl.bind("SUPER + mouse:273", hl.dsp.window.resize(), { mouse = true })
+bind("SUPER + mouse:272", "Drag floating window", hl.dsp.window.drag(), { mouse = true })
+bind("SUPER + mouse:273", "Resize window", hl.dsp.window.resize(), { mouse = true })
 
 -- Multimedia keys
 local repeat_locked = { locked = true, repeating = true }
-hl.bind("XF86AudioRaiseVolume", hl.dsp.global("quickshell:volume-up"), repeat_locked)
-hl.bind("XF86AudioLowerVolume", hl.dsp.global("quickshell:volume-down"), repeat_locked)
-hl.bind("XF86AudioMute", hl.dsp.global("quickshell:output-mute"), repeat_locked)
-hl.bind("XF86AudioMicMute", hl.dsp.global("quickshell:microphone-mute"), repeat_locked)
-hl.bind("XF86MonBrightnessUp", hl.dsp.global("quickshell:brightness-up"), repeat_locked)
-hl.bind("XF86MonBrightnessDown", hl.dsp.global("quickshell:brightness-down"), repeat_locked)
+bind("XF86AudioRaiseVolume", "Raise volume", hl.dsp.global("quickshell:volume-up"), repeat_locked)
+bind("XF86AudioLowerVolume", "Lower volume", hl.dsp.global("quickshell:volume-down"), repeat_locked)
+bind("XF86AudioMute", "Toggle speaker mute", hl.dsp.global("quickshell:output-mute"), repeat_locked)
+bind("XF86AudioMicMute", "Toggle microphone mute", hl.dsp.global("quickshell:microphone-mute"), repeat_locked)
+bind("XF86MonBrightnessUp", "Raise brightness", hl.dsp.global("quickshell:brightness-up"), repeat_locked)
+bind("XF86MonBrightnessDown", "Lower brightness", hl.dsp.global("quickshell:brightness-down"), repeat_locked)
 
-hl.bind("XF86AudioNext", hl.dsp.exec_cmd("playerctl next"), { locked = true })
-hl.bind("XF86AudioPause", hl.dsp.exec_cmd("playerctl play-pause"), { locked = true })
-hl.bind("XF86AudioPlay", hl.dsp.exec_cmd("playerctl play-pause"), { locked = true })
-hl.bind("XF86AudioPrev", hl.dsp.exec_cmd("playerctl previous"), { locked = true })
+bind("XF86AudioNext", "Next media track", hl.dsp.exec_cmd("playerctl next"), { locked = true })
+bind("XF86AudioPause", "Play or pause media", hl.dsp.exec_cmd("playerctl play-pause"), { locked = true })
+bind("XF86AudioPlay", "Play or pause media", hl.dsp.exec_cmd("playerctl play-pause"), { locked = true })
+bind("XF86AudioPrev", "Previous media track", hl.dsp.exec_cmd("playerctl previous"), { locked = true })
 
 -- Headphones
 hl.bind("SUPER + SHIFT + CTRL + H", hl.dsp.exec_cmd("bluetoothctl connect 04:00:6E:D6:E3:59"))
 
 -- VoxType: ignore modifiers so the dedicated key always works.
-hl.bind("code:134", hl.dsp.exec_cmd("/usr/local/bin/voxtype record toggle"), { ignore_mods = true })
+bind("code:134", "Toggle dictation (VoxType)", hl.dsp.exec_cmd("/usr/local/bin/voxtype record toggle"), { ignore_mods = true })

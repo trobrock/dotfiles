@@ -16,6 +16,8 @@ Item {
     property var appResults: []
     property var calcResults: []
     property var clipboardResults: []
+    property var shortcutRows: null
+    property var shortcutResults: []
     property string errorText: ""
     property int selectedIndex: 0
     property bool changingText: false
@@ -27,7 +29,7 @@ Item {
     property int clipboardGeneration: 0
     property int clipboardProcessGeneration: 0
     property var clipboardPendingRows: []
-    readonly property var currentResults: mode === "apps" ? appResults : (mode === "calc" ? calcResults : clipboardResults)
+    readonly property var currentResults: mode === "apps" ? appResults : (mode === "calc" ? calcResults : (mode === "clipboard" ? clipboardResults : shortcutResults))
     readonly property int resultCount: currentResults.length
 
     function bounded(value, maximum) {
@@ -51,6 +53,8 @@ Item {
             return "calc";
         if (value === "clipboard" || value === "clip")
             return "clipboard";
+        if (value === "shortcuts")
+            return "shortcuts";
         return "apps";
     }
 
@@ -99,6 +103,8 @@ Item {
         calcResults = [];
         clipboardResults = [];
         clipboardPendingRows = [];
+        shortcutRows = null;
+        shortcutResults = [];
         errorText = "";
     }
 
@@ -132,6 +138,8 @@ Item {
             clipboardResults = [];
             clipboardPendingRows = [];
         }
+        if (wanted === "shortcuts")
+            shortcutRows = null;
         mode = wanted;
         selectedIndex = 0;
         errorText = "";
@@ -149,7 +157,7 @@ Item {
     }
 
     function cycleMode(delta) {
-        var modes = ["apps", "calc", "clipboard"];
+        var modes = ["apps", "calc", "clipboard", "shortcuts"];
         var index = modes.indexOf(mode);
         setMode(modes[(index + delta + modes.length) % modes.length], true);
     }
@@ -169,6 +177,10 @@ Item {
             } else {
                 errorText = "Type an expression";
             }
+        } else if (mode === "shortcuts") {
+            calcDebounce.stop();
+            clipboardDebounce.stop();
+            updateShortcuts();
         } else {
             calcDebounce.stop();
             clipboardGeneration++;
@@ -231,6 +243,97 @@ Item {
             position = found + 1;
         }
         return score - Math.min(text.length, 200) / 20;
+    }
+
+    function shortcutChord(binding) {
+        // Hyprland reports modifiers as a bitmask and some keys as XKB keycodes.
+        var modifiers = [[64, "Super"], [4, "Ctrl"], [8, "Alt"], [1, "Shift"],
+            [2, "Caps Lock"], [16, "Mod2"], [32, "Mod3"], [128, "Mod5"]];
+        var parts = [];
+        for (var i = 0; i < modifiers.length; ++i) {
+            if (binding.modmask & modifiers[i][0])
+                parts.push(modifiers[i][1]);
+        }
+        var keyNames = {
+            "escape": "Esc", "return": "Enter", "space": "Space", "tab": "Tab",
+            "print": "Print", "grave": "`", "slash": "/", "comma": ",",
+            "mouse_up": "Scroll Up", "mouse_down": "Scroll Down",
+            "mouse:272": "Left Mouse", "mouse:273": "Right Mouse"
+        };
+        var key = oneLine(binding.key, 48);
+        if (key) {
+            parts.push(keyNames[key.toLowerCase()] || (key.length === 1 ? key.toUpperCase() : key));
+        } else if (binding.keycode > 0) {
+            var codes = { 110: "Home", 134: "Right Super" };
+            parts.push(codes[binding.keycode] || "Keycode " + binding.keycode);
+        } else {
+            return "";
+        }
+        return parts.join(" + ");
+    }
+
+    function loadShortcuts(exitCode, raw) {
+        if (!launcherVisible || mode !== "shortcuts")
+            return;
+        try {
+            var bindings = exitCode === 0 ? JSON.parse(raw) : null;
+            if (!Array.isArray(bindings))
+                throw new Error("Expected a list of bindings");
+            shortcutRows = bindings.filter(function(binding) {
+                return binding && binding.description;
+            }).map(function(binding) {
+                return {
+                    "title": oneLine(binding.description, 180),
+                    "subtitle": shortcutChord(binding),
+                    "key": oneLine(binding.key, 48),
+                    "submap": oneLine(binding.submap, 48)
+                };
+            }).filter(function(row) {
+                return row.title && row.subtitle;
+            });
+        } catch (error) {
+            shortcutRows = [];
+            shortcutResults = [];
+            errorText = "Hyprland shortcuts unavailable";
+            return;
+        }
+        updateShortcuts();
+    }
+
+    function updateShortcuts() {
+        if (shortcutRows === null) {
+            shortcutResults = [];
+            errorText = "Loading shortcuts…";
+            if (!shortcutsProcess.running)
+                shortcutsProcess.exec(["hyprctl", "-j", "binds"]);
+            return;
+        }
+        var needle = bounded(query, 120).trim().toLowerCase();
+        var byChord = needle.indexOf("+") >= 0;
+        var terms = (byChord ? needle.split("+").map(function(term) { return term.trim(); }) : needle.split(/\s+/)).filter(function(term) { return term.length > 0; });
+        var scored = [];
+        for (var i = 0; i < shortcutRows.length; ++i) {
+            var row = shortcutRows[i];
+            var candidate = row.title + " " + row.subtitle + " " + row.key + " " + row.submap;
+            var keys = row.subtitle.toLowerCase().split(" + ");
+            if (row.key)
+                keys.push(row.key.toLowerCase());
+            var score = 0;
+            for (var j = 0; j < terms.length; ++j) {
+                var match = byChord ? keys.indexOf(terms[j]) : fuzzyScore(candidate, terms[j]);
+                if (match < 0)
+                    break;
+                score += byChord ? 0 : match;
+            }
+            if (j === terms.length)
+                scored.push({ "score": score, "row": row });
+        }
+        scored.sort(function(a, b) {
+            return b.score - a.score || a.row.title.localeCompare(b.row.title) || a.row.subtitle.localeCompare(b.row.subtitle);
+        });
+        shortcutResults = scored.map(function(entry) { return entry.row; });
+        errorText = shortcutResults.length > 0 ? "" : (shortcutRows.length > 0 ? "No matching shortcuts" : "No described Hyprland shortcuts");
+        clampSelection();
     }
 
     function updateApps() {
@@ -446,7 +549,10 @@ Item {
             launchApplication(row.entry);
         else if (mode === "calc")
             copyCalculation();
-        else
+        else if (mode === "shortcuts") {
+            Quickshell.execDetached(["wl-copy", row.subtitle]);
+            hide();
+        } else
             activateClipboard(row.identifier);
     }
 
@@ -462,6 +568,13 @@ Item {
         name: "clipboard"
         description: "Show clipboard launcher"
         onPressed: root.toggleClipboard()
+    }
+
+    GlobalShortcut {
+        appid: "quickshell"
+        name: "shortcuts"
+        description: "Search keyboard shortcuts"
+        onPressed: root.toggle("shortcuts")
     }
 
     IpcHandler {
@@ -485,6 +598,10 @@ Item {
 
         function showClipboard(): void {
             root.showClipboard();
+        }
+
+        function showShortcuts(): void {
+            root.show("shortcuts");
         }
 
         function resultCount(): int {
@@ -570,6 +687,17 @@ Item {
         }
         onExited: function(exitCode) {
             root.clipboardExited(exitCode);
+        }
+    }
+
+    Process {
+        id: shortcutsProcess
+
+        stdout: StdioCollector {
+            id: shortcutsOutput
+        }
+        onExited: function(exitCode) {
+            root.loadShortcuts(exitCode, shortcutsOutput.text);
         }
     }
 
@@ -665,6 +793,10 @@ Item {
                                     "mode": "clipboard",
                                     "icon": "󰅇",
                                     "label": "Clipboard"
+                                }, {
+                                    "mode": "shortcuts",
+                                    "icon": "󰌌",
+                                    "label": "Shortcuts"
                                 }]
 
                             delegate: Rectangle {
@@ -718,7 +850,7 @@ Item {
                         anchors.right: parent.right
                         anchors.bottom: parent.bottom
                         anchors.margins: 16
-                        text: "Tab  mode\nEsc  close"
+                        text: root.mode === "shortcuts" ? "Tab  mode\nEnter  copy keys\nEsc  close" : "Tab  mode\nEsc  close"
                         textFormat: Text.PlainText
                         color: root.theme.overlay
                         font.family: root.theme.fontFamily
@@ -750,7 +882,7 @@ Item {
                             anchors.left: parent.left
                             anchors.leftMargin: 15
                             anchors.verticalCenter: parent.verticalCenter
-                            text: root.mode === "apps" ? "󰍉" : (root.mode === "calc" ? "=" : "󰅇")
+                            text: root.mode === "calc" ? "=" : (root.mode === "clipboard" ? "󰅇" : "󰍉")
                             textFormat: Text.PlainText
                             color: root.theme.mauve
                             font.family: root.theme.fontFamily
@@ -799,121 +931,125 @@ Item {
                             anchors.left: searchInput.left
                             anchors.verticalCenter: parent.verticalCenter
                             visible: searchInput.text.length === 0
-                            text: root.mode === "apps" ? "Search applications…" : (root.mode === "calc" ? "Enter an expression…" : "Search clipboard…")
+                            text: root.mode === "apps" ? "Search applications…" : (root.mode === "calc" ? "Enter an expression…" : (root.mode === "clipboard" ? "Search clipboard…" : "Search actions or keys…"))
                             textFormat: Text.PlainText
                             color: root.theme.overlay
                             font: searchInput.font
                         }
                     }
 
-                    Column {
+                    ListView {
+                        id: resultsView
+
                         anchors.top: searchBox.bottom
                         anchors.topMargin: 14
                         anchors.left: parent.left
                         anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 20
                         spacing: 5
+                        clip: true
+                        model: root.currentResults
+                        currentIndex: root.selectedIndex
+                        keyNavigationEnabled: false
 
-                        Repeater {
-                            model: root.currentResults
+                        delegate: Rectangle {
+                            id: resultRow
 
-                            delegate: Rectangle {
-                                id: resultRow
+                            required property var modelData
+                            required property int index
 
-                                required property var modelData
-                                required property int index
+                            width: resultsView.width
+                            height: 46
+                            radius: root.theme.radius - 2
+                            color: index === root.selectedIndex ? root.theme.surfaceSolid : (rowHover.hovered ? Qt.rgba(root.theme.surface1.r, root.theme.surface1.g, root.theme.surface1.b, 0.55) : "transparent")
+                            border.width: index === root.selectedIndex ? 1 : 0
+                            border.color: searchInput.activeFocus ? root.theme.lavender : root.theme.overlay
+                            Accessible.name: root.mode === "shortcuts" ? modelData.title + ", " + modelData.subtitle : modelData.title
 
-                                width: parent.width
-                                height: 46
-                                radius: root.theme.radius - 2
-                                color: index === root.selectedIndex ? root.theme.surfaceSolid : (rowHover.hovered ? Qt.rgba(root.theme.surface1.r, root.theme.surface1.g, root.theme.surface1.b, 0.55) : "transparent")
-                                border.width: index === root.selectedIndex ? 1 : 0
-                                border.color: searchInput.activeFocus ? root.theme.lavender : root.theme.overlay
-                                Accessible.name: modelData.title
+                            IconImage {
+                                id: appIcon
 
-                                IconImage {
-                                    id: appIcon
+                                visible: root.mode === "apps"
+                                anchors.left: parent.left
+                                anchors.leftMargin: 10
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 30
+                                height: 30
+                                source: root.mode === "apps" ? root.applicationIcon(modelData.icon) : ""
+                            }
 
-                                    visible: root.mode === "apps"
-                                    anchors.left: parent.left
-                                    anchors.leftMargin: 10
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 30
-                                    height: 30
-                                    source: root.mode === "apps" ? root.applicationIcon(modelData.icon) : ""
+                            Text {
+                                visible: root.mode === "apps" && (appIcon.source.toString() === "" || appIcon.status === Image.Error)
+                                anchors.left: parent.left
+                                anchors.leftMargin: 13
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 28
+                                horizontalAlignment: Text.AlignHCenter
+                                text: "󰣆"
+                                textFormat: Text.PlainText
+                                color: root.theme.subtext
+                                font.family: root.theme.fontFamily
+                                font.pixelSize: 17
+                            }
+
+                            Text {
+                                visible: root.mode === "calc" || root.mode === "clipboard"
+                                anchors.left: parent.left
+                                anchors.leftMargin: 13
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 28
+                                horizontalAlignment: Text.AlignHCenter
+                                text: root.mode === "calc" ? "󰃬" : (modelData.image ? "󰋩" : "󰅇")
+                                textFormat: Text.PlainText
+                                color: root.mode === "calc" ? root.theme.green : root.theme.peach
+                                font.family: root.theme.fontFamily
+                                font.pixelSize: 17
+                            }
+
+                            Column {
+                                anchors.left: parent.left
+                                anchors.leftMargin: root.mode === "shortcuts" ? 12 : 50
+                                anchors.right: parent.right
+                                anchors.rightMargin: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 1
+
+                                Text {
+                                    width: parent.width
+                                    text: root.bounded(modelData.title, root.mode === "calc" ? 512 : 180)
+                                    textFormat: Text.PlainText
+                                    color: root.theme.text
+                                    elide: Text.ElideRight
+                                    font.family: root.theme.fontFamily
+                                    font.pixelSize: 13
+                                    font.bold: index === root.selectedIndex
                                 }
 
                                 Text {
-                                    visible: root.mode === "apps" && (appIcon.source.toString() === "" || appIcon.status === Image.Error)
-                                    anchors.left: parent.left
-                                    anchors.leftMargin: 13
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 28
-                                    horizontalAlignment: Text.AlignHCenter
-                                    text: "󰣆"
+                                    width: parent.width
+                                    visible: text.length > 0
+                                    text: root.oneLine(modelData.subtitle + (modelData.submap ? " · " + modelData.submap : ""), 220)
                                     textFormat: Text.PlainText
                                     color: root.theme.subtext
+                                    elide: Text.ElideRight
                                     font.family: root.theme.fontFamily
-                                    font.pixelSize: 17
+                                    font.pixelSize: 10
                                 }
+                            }
 
-                                Text {
-                                    visible: root.mode !== "apps"
-                                    anchors.left: parent.left
-                                    anchors.leftMargin: 13
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 28
-                                    horizontalAlignment: Text.AlignHCenter
-                                    text: root.mode === "calc" ? "󰃬" : (modelData.image ? "󰋩" : "󰅇")
-                                    textFormat: Text.PlainText
-                                    color: root.mode === "calc" ? root.theme.green : root.theme.peach
-                                    font.family: root.theme.fontFamily
-                                    font.pixelSize: 17
-                                }
-
-                                Column {
-                                    anchors.left: parent.left
-                                    anchors.leftMargin: 50
-                                    anchors.right: parent.right
-                                    anchors.rightMargin: 12
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    spacing: 1
-
-                                    Text {
-                                        width: parent.width
-                                        text: root.bounded(modelData.title, root.mode === "calc" ? 512 : 180)
-                                        textFormat: Text.PlainText
-                                        color: root.theme.text
-                                        elide: Text.ElideRight
-                                        font.family: root.theme.fontFamily
-                                        font.pixelSize: 13
-                                        font.bold: index === root.selectedIndex
-                                    }
-
-                                    Text {
-                                        width: parent.width
-                                        visible: text.length > 0
-                                        text: root.oneLine(modelData.subtitle, 220)
-                                        textFormat: Text.PlainText
-                                        color: root.theme.subtext
-                                        elide: Text.ElideRight
-                                        font.family: root.theme.fontFamily
-                                        font.pixelSize: 10
-                                    }
-                                }
-
-                                HoverHandler {
-                                    id: rowHover
-                                    onHoveredChanged: {
-                                        if (hovered)
-                                            root.selectedIndex = index;
-                                    }
-                                }
-
-                                TapHandler {
-                                    onTapped: {
+                            HoverHandler {
+                                id: rowHover
+                                onHoveredChanged: {
+                                    if (hovered)
                                         root.selectedIndex = index;
-                                        root.activateSelected();
-                                    }
+                                }
+                            }
+
+                            TapHandler {
+                                onTapped: {
+                                    root.selectedIndex = index;
+                                    root.activateSelected();
                                 }
                             }
                         }

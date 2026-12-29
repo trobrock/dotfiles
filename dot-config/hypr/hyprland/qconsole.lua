@@ -3,7 +3,7 @@ local width_share = 0.82
 local height_share = 0.6
 local top_margin = 0
 local workspace = "special:dotfiles-agent"
-local seed = "[workspace " .. workspace .. " silent] uwsm app -- ghostty --gtk-single-instance=false --class=com.trobrock.DotfilesNotch --working-directory=~/dev/personal/dotfiles --background-opacity=0.9 --window-padding-x=14 --window-padding-y=10 -e zsh -fc '[[ -r \"$HOME/.zsh_secrets\" ]] && source \"$HOME/.zsh_secrets\"; exec notch'"
+local command = "uwsm app -- ghostty --gtk-single-instance=false --class=com.trobrock.DotfilesNotch --working-directory=~/dev/personal/dotfiles --background-opacity=0.9 --window-padding-x=14 --window-padding-y=10 -e zsh -fc '[[ -r \"$HOME/.zsh_secrets\" ]] && source \"$HOME/.zsh_secrets\"; exec notch'"
 
 hl.config({
     decoration = {
@@ -36,9 +36,14 @@ local function cover(gaps)
         workspace = workspace,
         gaps_in = 0,
         gaps_out = gaps,
-        on_created_empty = seed,
     })
 end
+
+hl.on("workspace.created", function(created)
+    if created.addressable_name == workspace and created.is_empty then
+        hl.exec_cmd(command, { workspace = workspace .. " silent" })
+    end
+end)
 
 local function fit()
     local monitor = hl.get_active_monitor()

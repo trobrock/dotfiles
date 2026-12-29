@@ -7,4 +7,3 @@ dot-config/systemd/user/*.target.wants/
 /dot-config/developerly/projects.toml
 __pycache__/
 *.py[cod]
-/dot-agents/skills/developerly/SKILL.md
