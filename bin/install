@@ -397,27 +397,6 @@ install_notch() {
   notch extensions sync
 }
 
-install_developerly() {
-  if [ -z "$(command -v developerly)" ]; then
-    log "developerly not found, installing..."
-    curl -fsSL https://raw.githubusercontent.com/getcomfortly/developerly-cli/main/install.sh | sh
-  fi
-
-  # Make developerly visible to this script even if ~/.local/bin isn't on PATH yet.
-  if [ -z "$(command -v developerly)" ] && [ -x "$HOME/.local/bin/developerly" ]; then
-    export PATH="$HOME/.local/bin:$PATH"
-  fi
-
-  if command -v developerly >/dev/null 2>&1; then
-    log "Installing developerly hooks..."
-    developerly hooks install
-    log "Installing developerly skills..."
-    developerly skill install --global --force
-  else
-    log_error "developerly install appears to have failed; skipping hooks/skills."
-  fi
-}
-
 init_1password() {
   if [ "$(uname)" = "Linux" ]; then
     if [ ! -f "$HOME/.config/1Password/settings/settings.json" ] ; then
@@ -1027,7 +1006,6 @@ run_stow
 install_packages
 install_agent_browser
 install_notch
-install_developerly
 setup_github_user
 
 if is_desktop_profile; then

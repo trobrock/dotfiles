@@ -46,6 +46,22 @@ bin/diff: This shows what symlinks are missing.
 
 bin/ss: Decrypts machine secrets from `~/.config/dotfiles-secrets/secrets.yaml` via `sops` and writes them to `~/.zsh_secrets`. Run on its own to refresh secrets without doing a full install. Shell startup tolerates this file being absent, which is useful before the age key has been seeded on a new server.
 
+### Retiring Developerly on an existing machine
+
+The dotfiles no longer install or configure Developerly. Keep the CLI and its
+local data for work-item migration.
+
+1. If `~/.config/developerly/config.toml` links into this repo, save a copy
+   before updating the checkout and replace the link with that regular file.
+2. After updating, run `developerly hooks uninstall`. Remove the old skill files
+   at `~/.claude/skills/developerly/SKILL.md`, `~/.agents/skills/developerly/SKILL.md`,
+   and `dot-agents/skills/developerly/SKILL.md` in this checkout, plus the old
+   planner at `~/.claude/agents/developerly-planner.md`, if present.
+3. Restart your agents and shell. If a running tmux server still has Developerly
+   bindings, remove them with `tmux unbind-key -n C-o`, `tmux unbind-key -n C-t`,
+   and `tmux unbind-key a` as applicable. Then reload with
+   `tmux source-file ~/.config/tmux/tmux.conf`.
+
 ## Notch
 
 `bin/install` installs the latest stable [Notch](https://github.com/trobrock/notch) release to `~/.local/bin/notch`. Its global defaults are stowed from `dot-config/notch` to `~/.config/notch` on every machine.
@@ -115,15 +131,6 @@ Each role has a short `when_to_use` selection hint and separate execution `instr
 Roles do not grant tools or permission to write, commit, push, merge, or deploy. Exploration, research, product, architecture, review, and security are read-only by default. Editing and shell-based checks require the appropriate invocation tools and task authorization. No role-specific turn, runtime, or cost caps are configured. Changing profile role mappings changes the routing hash; review Notch's warning before explicitly acknowledging a changed profile on resume.
 
 bin/migrate-from-1password: One-shot migration that pulls the legacy "ZSH Secrets" 1Password item into the sops-encrypted file. Run once on a GUI-capable machine that's signed into 1Password.
-
-## tmux Developerly widgets
-
-The tmux status bar delegates task labels, agent activity, and local LLM usage to
-Developerly:
-
-- `@developerly_status_task` — per-session tmux option populated by the Developerly TUI for `status-left`.
-- `developerly usage show-compact` — compact token usage widget for `status-right`.
-- `developerly status` — agent activity summary for `status-right`.
 
 ## tmux API spend pill
 
