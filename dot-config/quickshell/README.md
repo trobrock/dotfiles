@@ -39,7 +39,8 @@ The same Quickshell process provides a focused-monitor launcher:
 - `Super+Space` opens application search.
 - Start a query with `=` or choose **Calc** to evaluate with `qalc`; Enter copies the result.
 - `Super+Shift+C`, `$`, or **Clipboard** searches clipboard history; Enter copies the selected item.
-- Tab and Shift+Tab change modes. Up/Down select, Enter activates, and Escape closes.
+- `Super+Shift+/` or **Shortcuts** searches the live Hyprland bindings that have descriptions. Search by action (e.g. `record mic`) or key combo (e.g. `super+e`). Enter copies the keys without running the action.
+- Tab and Shift+Tab change modes. Up/Down select, Enter activates the selected row, and Escape closes.
 
 Applications come from Quickshell's desktop-entry index. Elephant remains only
 as the private clipboard-history backend; clipboard content is bounded in
@@ -48,10 +49,12 @@ memory and is never logged or persisted by Quickshell.
 For debugging, the zero-argument IPC calls avoid command-line parser differences:
 
 ```sh
-qs -p "$HOME/.config/quickshell" ipc call launcher showApps
-qs -p "$HOME/.config/quickshell" ipc call launcher showCalc
-qs -p "$HOME/.config/quickshell" ipc call launcher showClipboard
-qs -p "$HOME/.config/quickshell" ipc call launcher hide
+config=$(realpath "$HOME/.config/quickshell/shell.qml")
+qs ipc -p "$config" call launcher showApps
+qs ipc -p "$config" call launcher showCalc
+qs ipc -p "$config" call launcher showClipboard
+qs ipc -p "$config" call launcher showShortcuts
+qs ipc -p "$config" call launcher hide
 ```
 
 ## Power and session menu

@@ -25,7 +25,9 @@ fighting macOS, which reserves a large number of cmd combinations
 ## Keybinds
 
 `alt` below is Option. Source of truth is
-`dot-config/hypr/hyprland/binds.conf` on the Linux side.
+`dot-config/hypr/hyprland/binds.lua` on the Linux side. On Linux,
+`Super+Shift+/` searches those bindings in Quickshell; macOS uses Raycast
+for launcher features and does not mirror that shortcut.
 
 | Action | Hyprland | AeroSpace |
 | --- | --- | --- |
