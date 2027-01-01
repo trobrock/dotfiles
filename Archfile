@@ -7,15 +7,22 @@ hyprshot
 uwsm
 
 # [desktop] Misc UI
+accountsservice
+cage
 elephant
 elephant-clipboard
 fprintd
 gpu-screen-recorder
+greetd
+greetd-agreety
+greetd-regreet
+libliftoff
 libnotify
 localsend-bin
 noto-fonts-emoji
 obsidian
 pipewire
+plymouth
 quickshell
 slurp
 ttf-cascadia-code-nerd
@@ -23,6 +30,7 @@ vulkan-headers
 vulkan-icd-loader
 wireplumber
 wl-clipboard
+wlroots0.20
 wtype
 xdg-desktop-portal-hyprland
 xdg-utils
@@ -34,7 +42,9 @@ vulkan-radeon
 
 # [desktop] Security
 gnome-keyring
+pcsclite
 polkit-gnome
+sbctl
 seahorse
 
 # [desktop] Printing
@@ -68,6 +78,8 @@ iwd
 ollama-rocm
 python-dbus
 python-gobject
+python-pefile
+systemd-ukify
 
 # [shared] CLI
 age

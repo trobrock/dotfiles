@@ -1,0 +1,32 @@
+window {
+    background: linear-gradient(to bottom, #1e1e2e, #181825);
+    color: #cdd6f4;
+}
+frame.background { background: transparent; border: none; }
+frame > grid {
+    background-image: url("file:///usr/share/plymouth/themes/moonrise/watermark.png");
+    background-position: center top;
+    background-repeat: no-repeat;
+    background-size: 810px auto;
+    min-width: 810px;
+    padding-top: 154px;
+}
+entry, passwordentry {
+    background: #242438;
+    color: #cdd6f4;
+    caret-color: #94e2d5;
+    border: solid #b4befe;
+    border-width: 0 3px;
+    border-radius: 0;
+    padding: 10px;
+}
+button {
+    background: #313244;
+    color: #cdd6f4;
+    border: none;
+    padding: 10px 18px;
+}
+button.suggested-action, button:hover {
+    background: #94e2d5;
+    color: #1e1e2e;
+}

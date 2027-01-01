@@ -324,12 +324,33 @@ for entry in entries:
         entry.write_text(''.join(lines))
         changed_any = True
 
+    # Keep the opt-in UKI in sync when the Btrfs swap offset changes.
+    cmdline = Path('/etc/kernel/moonrise.cmdline')
+    if entry.name.endswith('_linux.conf') and cmdline.exists():
+        options = ' '.join(args) + '\n'
+        if cmdline.read_text() != options:
+            cmdline.write_text(options)
+            changed_any = True
+
+    # The TPM image uses rd.luks.* instead of cryptdevice. Preserve that prefix.
+    tpm = Path('/etc/kernel/moonrise-tpm.cmdline')
+    if entry.name.endswith('_linux.conf') and tpm.exists():
+        existing = tpm.read_text()
+        tpm_args = [arg for arg in existing.split() if not arg.startswith(('resume=', 'resume_offset='))]
+        updated = ' '.join(tpm_args + args[-2:]) + '\n'
+        if existing != updated:
+            tpm.write_text(updated)
+            changed_any = True
+
 print('changed' if changed_any else 'unchanged')
 PY
 )"
 
   if [ "$result" = "changed" ]; then
     log "Updated systemd-boot resume arguments"
+    if [[ -f /etc/kernel/moonrise.cmdline ]]; then
+      NEEDS_MKINITCPIO=true
+    fi
   else
     log "systemd-boot resume arguments already up to date"
   fi

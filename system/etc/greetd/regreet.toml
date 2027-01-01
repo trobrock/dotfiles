@@ -1,0 +1,11 @@
+skip_selection = true
+
+[GTK]
+application_prefer_dark_theme = true
+font_name = "CaskaydiaCove Nerd Font 17"
+
+[appearance]
+greeting_msg = "Moonrise"
+
+[widget.clock]
+format = "%H:%M"

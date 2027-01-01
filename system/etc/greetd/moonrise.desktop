@@ -1,0 +1,4 @@
+[Desktop Entry]
+Name=Moonrise
+Type=Application
+Exec=/usr/local/bin/moonrise-session
