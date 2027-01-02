@@ -59,16 +59,26 @@ qs ipc -p "$config" call launcher hide
 
 ## Power and session menu
 
-`Super+Ctrl+Escape` opens a compact menu on the focused monitor. Lock, suspend,
-and hibernate run when selected. Log out, restart, and shut down first show an
+`Super+Ctrl+Escape` opens a compact menu on the focused monitor. Lock and available
+sleep actions run when selected. The menu checks logind every three seconds
+while open. Unsupported sleep actions disappear and temporarily blocked ones
+stay dimmed with the blocker listed below the grid. Log out, restart, and shut down first show an
 inline confirmation with **Cancel** selected by default. Use arrows or Tab to
 select, Enter or Space to activate, and Escape to go back or close the menu.
 Clicking the dimmed background also closes it. `Super+Escape` still locks
 immediately. Both `Super+Ctrl+Escape` and `Super+Shift+Escape` open the menu so
 there is no unconfirmed logout shortcut.
 
-The `powerMenu` IPC target provides only visibility, selection, and display
-controls; it cannot execute or confirm an action.
+**Keep awake** shares the bar's coffee button. It pauses idle dimming,
+locking and sleep until toggled off or Quickshell exits. Explicit locks,
+sleep requests and lid policy remain independent. On laptops configured
+with `bin/setup-clamshell`, **Clamshell on AC** toggles both user services
+persistently. Leave it on for closed-lid SSH access on AC, with or without
+an external display. Battery behavior follows the [lid policy](../../docs/laptop-sleep.md).
+
+The `powerMenu` IPC target provides visibility, selection, display controls
+and a read-only `status` snapshot from the last menu refresh. It cannot
+execute or confirm an action.
 
 ## Bluetooth panel
 

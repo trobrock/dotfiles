@@ -8,12 +8,52 @@ Item {
     id: root
 
     required property var theme
+    required property var services
+    property var status: ({})
+    readonly property string blockers: [
+        status.sleep ? "Sleep blocked by " + status.sleep : "",
+        status.idle ? "Idle blocked by " + status.idle : ""
+    ].filter(Boolean).join("   ·   ")
+
+    Process {
+        id: probe
+        command: [root.services.configDir + "/scripts/power-status"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (root.confirmationPending)
+                    return;
+                const next = root.services.objectOrFallback(text, {});
+                if (JSON.stringify(next) !== JSON.stringify(root.status)) {
+                    const action = root.selectedAction;
+                    root.status = next;
+                    root.selectedIndex = Math.max(0, root.actions.findIndex(a => a.action === action));
+                }
+            }
+        }
+    }
+
+    Timer {
+        interval: 3000
+        repeat: true
+        running: root.powerMenuVisible && !root.confirmationPending
+        onTriggered: probe.running = true
+    }
+
+    Process {
+        id: change
+        onExited: function(code) {
+            if (code !== 0)
+                Quickshell.execDetached(["notify-send", "Power menu", "Could not complete " + command[command.length - 1]]);
+            probe.running = true;
+        }
+    }
+
     property bool powerMenuVisible: false
     property var targetScreen: null
     property int selectedIndex: 0
     property bool confirmationPending: false
     property int confirmationSelection: 0
-    readonly property string selectedAction: actions[selectedIndex].action
+    readonly property string selectedAction: actions[selectedIndex]?.action ?? "lock"
     readonly property var actions: [{
             "action": "lock",
             "icon": "󰌾",
@@ -27,6 +67,18 @@ Item {
             "icon": "󰒲",
             "label": "Hibernate"
         }, {
+            "action": "suspend-then-hibernate",
+            "icon": "󰒲",
+            "label": "Suspend then hibernate"
+        }, {
+            "action": "coffee",
+            "icon": "󰅶",
+            "label": "Keep awake"
+        }, {
+            "action": "lid",
+            "icon": "󰌢",
+            "label": "Clamshell on AC"
+        }, {
             "action": "logout",
             "icon": "󰍃",
             "label": "Log out"
@@ -38,7 +90,15 @@ Item {
             "action": "shutdown",
             "icon": "󰐥",
             "label": "Shut down"
-        }]
+        }].filter(a => {
+            if (a.action === "lid")
+                return status.lid && status.lid !== "absent";
+            return !isSleep(a.action) || ["ready", "blocked"].includes(status[a.action]);
+        })
+
+    function isSleep(action) {
+        return ["suspend", "hibernate", "suspend-then-hibernate"].includes(action);
+    }
 
     function focusedScreen() {
         var monitor = Hyprland.focusedMonitor;
@@ -53,6 +113,7 @@ Item {
     }
 
     function show() {
+        probe.running = true;
         targetScreen = focusedScreen();
         selectedIndex = 0;
         confirmationPending = false;
@@ -97,15 +158,28 @@ Item {
     }
 
     function runImmediateAction(action) {
-        hide();
-        try {
-            if (action === "lock")
-                Quickshell.execDetached(["/usr/bin/hyprlock"]);
-            else if (action === "suspend")
-                Quickshell.execDetached(["/usr/bin/systemctl", "suspend"]);
-            else if (action === "hibernate")
-                Quickshell.execDetached(["/usr/bin/systemctl", "hibernate"]);
-        } catch (error) {
+        if (change.running)
+            return;
+        if (action === "coffee") {
+            services.toggleIdle();
+        } else if (action === "lid") {
+            change.command = ["systemctl", "--user", status.lid === "on" ? "disable" : "enable", "--now", "clamshell.service", "clamshell-power.service"];
+            change.running = true;
+        } else if (action === "lock") {
+            hide();
+            Quickshell.execDetached(["/usr/bin/hyprlock"]);
+        } else if (status[action] === "ready") {
+            hide();
+            change.command = ["systemctl", "--check-inhibitors=yes", action];
+            change.running = true;
+        }
+    }
+
+    Connections {
+        target: root.services
+        function onIdleInhibitedChanged() {
+            if (root.powerMenuVisible)
+                probe.running = true;
         }
     }
 
@@ -124,7 +198,7 @@ Item {
 
     function activateSelected() {
         var action = selectedAction;
-        if (action === "lock" || action === "suspend" || action === "hibernate")
+        if (!["logout", "restart", "shutdown"].includes(action))
             runImmediateAction(action);
         else
             requestConfirmation();
@@ -159,6 +233,10 @@ Item {
 
         function toggle(): void {
             root.toggle();
+        }
+
+        function status(): string {
+            return JSON.stringify({actions: root.actions.map(a => a.action), keepAwake: root.services.idleInhibited, system: root.status});
         }
 
         function visible(): bool {
@@ -218,7 +296,7 @@ Item {
 
                 anchors.centerIn: parent
                 width: Math.min(600, powerWindow.width - 40)
-                height: Math.min(360, powerWindow.height - 80)
+                height: Math.min(140 + 110 * Math.ceil(root.actions.length / 3), powerWindow.height - 40)
                 radius: root.theme.radius + 4
                 color: root.theme.base
                 border.width: 1
@@ -276,7 +354,8 @@ Item {
                             root.moveSelection(backwards ? -1 : 1);
                             event.accepted = true;
                         } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
-                            root.activateSelected();
+                            if (!event.isAutoRepeat)
+                                root.activateSelected();
                             event.accepted = true;
                         }
                     }
@@ -318,13 +397,26 @@ Item {
                                     required property var modelData
                                     required property int index
 
+                                    id: tile
                                     width: (actionGrid.width - actionGrid.columnSpacing * 2) / 3
-                                    height: 108
+                                    height: Math.min(100, (card.height - 140) / Math.ceil(root.actions.length / 3))
+                                    readonly property string action: modelData.action
+                                    readonly property bool blocked: root.status[action] === "blocked"
+                                    readonly property string caption: {
+                                        if (blocked)
+                                            return modelData.label + " · Blocked";
+                                        if (action === "coffee")
+                                            return modelData.label + (root.services.idleInhibited ? " · On" : " · Off");
+                                        if (action === "lid")
+                                            return modelData.label + " · " + root.status.lid;
+                                        return modelData.label;
+                                    }
+                                    opacity: blocked ? 0.55 : 1
                                     radius: root.theme.radius
                                     color: index === root.selectedIndex ? root.theme.surfaceSolid : (actionHover.hovered ? Qt.rgba(root.theme.surface1.r, root.theme.surface1.g, root.theme.surface1.b, 0.55) : "transparent")
                                     border.width: index === root.selectedIndex ? 1 : 0
                                     border.color: root.theme.lavender
-                                    Accessible.name: modelData.label
+                                    Accessible.name: caption
 
                                     Column {
                                         anchors.centerIn: parent
@@ -334,18 +426,21 @@ Item {
                                             anchors.horizontalCenter: parent.horizontalCenter
                                             text: modelData.icon
                                             textFormat: Text.PlainText
-                                            color: index < 3 ? root.theme.lavender : root.theme.peach
+                                            color: index < root.actions.length - 3 ? root.theme.lavender : root.theme.peach
                                             font.family: root.theme.fontFamily
                                             font.pixelSize: 27
                                         }
 
                                         Text {
                                             anchors.horizontalCenter: parent.horizontalCenter
-                                            text: modelData.label
+                                            text: tile.caption
                                             textFormat: Text.PlainText
                                             color: root.theme.text
                                             font.family: root.theme.fontFamily
-                                            font.pixelSize: 13
+                                            font.pixelSize: 12
+                                            width: tile.width - 6
+                                            horizontalAlignment: Text.AlignHCenter
+                                            wrapMode: Text.WordWrap
                                             font.bold: index === root.selectedIndex
                                         }
                                     }
@@ -366,6 +461,20 @@ Item {
                                     }
                                 }
                             }
+                        }
+
+                        Text {
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: 40
+                            width: parent.width - 40
+                            horizontalAlignment: Text.AlignHCenter
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: root.blockers
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            color: root.theme.peach
+                            font.family: root.theme.fontFamily
+                            font.pixelSize: 12
                         }
 
                         Text {
@@ -393,7 +502,7 @@ Item {
 
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                text: root.actions[root.selectedIndex].icon
+                                text: root.actions[root.selectedIndex]?.icon ?? ""
                                 textFormat: Text.PlainText
                                 color: root.theme.red
                                 font.family: root.theme.fontFamily
@@ -402,7 +511,7 @@ Item {
 
                             Text {
                                 width: parent.width
-                                text: "Confirm " + root.actions[root.selectedIndex].label.toLowerCase() + "?"
+                                text: "Confirm " + root.actions[root.selectedIndex]?.label.toLowerCase() + "?"
                                 textFormat: Text.PlainText
                                 color: root.theme.text
                                 horizontalAlignment: Text.AlignHCenter

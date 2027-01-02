@@ -27,6 +27,7 @@ ShellRoot {
     }
 
     PowerMenu {
+        services: shell.services
         theme: shell.theme
     }
 

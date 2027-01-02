@@ -59,11 +59,23 @@ Item {
     property bool idleInhibited: false
     readonly property var audioSink: Pipewire.defaultAudioSink
 
+    function toggleIdle() {
+        if (idleInhibited)
+            idleInhibitorProcess.write("\n");
+        else if (!idleInhibitorProcess.running)
+            idleInhibitorProcess.running = true;
+    }
+
     Process {
         id: idleInhibitorProcess
 
-        command: ["/usr/bin/systemd-inhibit", "--what=idle", "--mode=block", "--who=Quickshell", "--why=Coffee mode enabled", "/usr/bin/sleep", "infinity"]
-        running: root.idleInhibited
+        command: ["/usr/bin/systemd-inhibit", "--what=idle", "--mode=block", "--who=Quickshell", "--why=Coffee mode enabled", "/usr/bin/sh", "-c", "echo ready; read -r done"]
+        // The child starts only after logind grants the inhibitor. EOF releases it on shell exit.
+        stdinEnabled: true
+        stdout: SplitParser {
+            onRead: data => root.idleInhibited = data === "ready"
+        }
+        onExited: root.idleInhibited = false
     }
 
     function objectOrFallback(raw, fallback) {
