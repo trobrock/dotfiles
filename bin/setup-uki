@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Preview a UKI once, or add it to the standard linux preset after testing.
+set -euo pipefail
+if (( EUID != 0 )); then exec sudo "$0" "$@"; fi
+bootctl is-installed
+entries=(/boot/loader/entries/*_linux.conf)
+entry=${entries[0]}
+[[ ${#entries[@]} == 1 && -f $entry ]]
+grep -Eq '^linux[[:space:]]+/vmlinuz-linux$' "$entry"
+[[ $(grep -c '^initrd[[:space:]]' "$entry") == 1 ]]
+grep -Eq '^initrd[[:space:]]+/initramfs-linux.img$' "$entry"
+[[ -s /boot/initramfs-linux-fallback.img ]]
+mode=${1:---trial}
+trial=/boot/EFI/Linux/moonrise-trial.efi
+uki=/boot/EFI/Linux/moonrise.efi
+preset=/etc/mkinitcpio.d/linux.preset
+cmdline=/etc/kernel/moonrise.cmdline
+case "$mode" in
+  --trial) [[ ! -e $trial && ! -e $uki ]] ;;
+  --install) grep -Fxq 'default_image="/boot/initramfs-linux.img"' "$preset" ;;
+  *) echo "Usage: $0 [--trial|--install]" >&2; exit 2 ;;
+esac
+if compgen -G '/sys/firmware/efi/efivars/LoaderEntryOneShot-*' >/dev/null; then
+  echo 'A one-shot boot is already pending.' >&2
+  exit 1
+fi
+umask 077
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+sed -n 's/^options[[:space:]]\+//p' "$entry" > "$tmp/options"
+[[ $(wc -l < "$tmp/options") == 1 && -s $tmp/options ]]
+if [[ $mode == --trial ]]; then
+  image=$tmp/trial.efi
+  mkinitcpio -k /boot/vmlinuz-linux --cmdline "$tmp/options" -U "$image"
+else
+  image=$uki
+  if ! grep -Fxq '# Moonrise UKI' "$preset"; then
+    [[ ! -e $cmdline && ! -e $uki ]]
+    if grep -Eq '^default_(uki|efi_image|cmdline)=' "$preset"; then
+      echo "Existing UKI configuration in $preset" >&2
+      exit 1
+    fi
+    install -Dm600 "$tmp/options" "$cmdline"
+    printf '\n# Moonrise UKI\ndefault_uki="%s"\ndefault_cmdline="%s"\n' "$uki" "$cmdline" >> "$preset"
+  else
+    grep -Fxq "default_uki=\"$uki\"" "$preset"
+    grep -Fxq "default_cmdline=\"$cmdline\"" "$preset"
+    install -Dm600 "$tmp/options" "$cmdline"
+  fi
+  mkinitcpio -p linux
+fi
+[[ $(bootctl kernel-identify "$image") == uki ]]
+objcopy --dump-section .cmdline="$tmp/embedded" --dump-section .linux="$tmp/kernel" \
+  --dump-section .initrd="$tmp/initrd" "$image" "$tmp/copy"
+cmp /boot/vmlinuz-linux "$tmp/kernel"
+[[ $(tr -d '\0' < "$tmp/embedded" | sed 's/ *$//') == "$(<"$tmp/options")" ]]
+lsinitcpio "$tmp/initrd" > "$tmp/files"
+for part in hooks/encrypt hooks/resume hooks/plymouth usr/share/plymouth/themes/moonrise/watermark.png; do
+  grep -Fxq "$part" "$tmp/files"
+done
+if [[ $mode == --trial ]]; then
+  bootctl set-default "${entry##*/}"
+  install -Dm600 "$image" "$trial.new"
+  cmp "$image" "$trial.new"
+  mv "$trial.new" "$trial"
+  bootctl set-oneshot "${trial##*/}"
+else
+  cmp /boot/initramfs-linux.img "$tmp/initrd"
+  bootctl set-default "${uki##*/}"
+  rm -f "$trial"
+fi

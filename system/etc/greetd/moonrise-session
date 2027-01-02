@@ -1,0 +1,3 @@
+#!/usr/bin/zsh
+# Load the user's .zshenv but skip the tty login path in .zprofile.
+exec /usr/bin/uwsm start -g -1 hyprland-uwsm.desktop

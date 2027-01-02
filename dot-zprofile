@@ -10,7 +10,7 @@ if [[ "$(uname)" == "Linux" && "$_dotfiles_profile" != "server" ]]; then
   if [[ -z "$SSH_CONNECTION$SSH_TTY" && -z "$WAYLAND_DISPLAY$DISPLAY" ]] && command -v uwsm >/dev/null 2>&1; then
     # Start the desktop even if graphical.target is still waiting on the network.
     if uwsm check may-start -g 0 > /dev/null; then
-      exec uwsm start hyprland-uwsm.desktop
+      exec uwsm start -g -1 hyprland-uwsm.desktop
     fi
   fi
 fi

@@ -11,6 +11,7 @@ bluez-utils
 brightnessctl
 btop
 btrfs-progs
+cage
 chromium
 cups
 cups-pdf
@@ -42,6 +43,8 @@ gnome-keyring
 go
 google-chrome
 gpu-screen-recorder
+greetd
+greetd-regreet
 gum
 herdr-bin
 hypridle
@@ -78,6 +81,7 @@ openbsd-netcat
 openslide
 pacman-contrib
 pipewire
+plymouth
 polkit-gnome
 power-profiles-daemon
 qalculate-gtk
@@ -88,6 +92,7 @@ rtk-bin
 ruby-build
 rust
 sane-airscan
+sbctl
 sd
 seahorse
 simple-scan
@@ -98,6 +103,7 @@ streamdeck-ui
 stripe-cli-bin
 syncthing
 system-config-printer
+systemd-ukify
 tailscale
 telegram-desktop
 terraform

@@ -480,18 +480,6 @@ EOF
   fi
 }
 
-setup_auto_login() {
-  if [ ! -f /etc/systemd/system/getty@tty1.service.d/override.conf ]; then
-    log "Setting up auto-login..."
-    sudo mkdir -p /etc/systemd/system/getty@tty1.service.d
-    sudo tee /etc/systemd/system/getty@tty1.service.d/override.conf >/dev/null <<EOF
-[Service]
-ExecStart=
-ExecStart=-/usr/bin/agetty --autologin $USER --noclear %I \$TERM
-EOF
-  fi
-}
-
 setup_firewall() {
   log "Setting up firewall rules..."
 
@@ -811,6 +799,21 @@ setup_voxtype_service() {
     || log_error "Could not start voxtype.service."
 }
 
+setup_network_wait() {
+  local dest=/etc/systemd/system/systemd-networkd-wait-online.service.d/70-desktop.conf
+  local src="$REPO_DIR/system$dest"
+
+  if is_desktop_profile && systemctl is-enabled --quiet systemd-networkd.service; then
+    if ! cmp -s "$src" "$dest"; then
+      sudo install -Dm644 "$src" "$dest"
+      sudo systemctl daemon-reload
+    fi
+  elif cmp -s "$src" "$dest"; then
+    sudo rm "$dest"
+    sudo systemctl daemon-reload
+  fi
+}
+
 setup_laptop_sleep() {
   if compgen -G "/sys/class/power_supply/BAT*" >/dev/null; then
     log "Configuring laptop sleep/hibernate..."
@@ -1046,6 +1049,7 @@ if [ "$(uname)" = "Linux" ]; then
   setup_firewall
   setup_syncthing
   setup_journal_limits
+  setup_network_wait
   setup_paccache_timer
 
   if is_desktop_profile; then
@@ -1058,7 +1062,7 @@ if [ "$(uname)" = "Linux" ]; then
     setup_voxtype_soniox || log_error "Custom VoxType Soniox build failed; continuing."
     setup_voxtype_service
     allow_fingerprint_usage
-    setup_auto_login
+    "$SCRIPT_DIR/setup-greetd"
     setup_hyprshot_cleanup_cron
   else
     cleanup_server_ssh_agent_linux

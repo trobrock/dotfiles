@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# Build a TPM trial or persist it after a successful TPM unlock.
+set -euo pipefail
+if (( EUID != 0 )); then exec sudo "$0" "$@"; fi
+umask 077
+trial=/boot/EFI/Linux/moonrise-tpm-trial.efi
+mode=${1:---trial}
+[[ -s /boot/EFI/Linux/moonrise-recovery.efi ]]
+case "$mode" in
+  --trial) [[ ! -e $trial ]] ;;
+  --install) cmp /run/systemd/tpm2-pcr-public-key.pem /etc/kernel/moonrise-pcr/public.pem ;;
+  *) echo "Usage: $0 [--trial|--install]" >&2; exit 2 ;;
+esac
+if compgen -G '/sys/firmware/efi/efivars/LoaderEntryOneShot-*' >/dev/null; then
+  echo 'Another boot selection is pending.' >&2
+  exit 1
+fi
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+devices=(/sys/class/block/"$(basename "$(readlink -f /dev/mapper/root)")"/slaves/*)
+[[ ${#devices[@]} == 1 ]]
+dev=/dev/${devices[0]##*/}
+cryptsetup isLuks --type luks2 "$dev"
+uuid=$(cryptsetup luksUUID "$dev")
+grep -Eq '^cryptdevice=[^ ]+:root ' /etc/kernel/moonrise.cmdline
+sed "s/^cryptdevice=[^ ]*:root /rd.luks.name=$uuid=root rd.luks.options=$uuid=tpm2-device=auto /" \
+  /etc/kernel/moonrise.cmdline > "$tmp/cmdline"
+sed '/^HOOKS=/c HOOKS=(base systemd plymouth autodetect microcode modconf kms keyboard sd-vconsole block sd-encrypt filesystems fsck)' \
+  /etc/mkinitcpio.conf > "$tmp/config"
+keys=/etc/kernel/moonrise-pcr
+install -d -m700 "$keys"
+cat > "$tmp/uki.conf" <<CONFIG
+[UKI]
+PCRBanks=sha256
+[PCRSignature:root]
+PCRPrivateKey=$keys/private.pem
+PCRPublicKey=$keys/public.pem
+Phases=enter-initrd
+CONFIG
+if [[ ! -e $keys/private.pem && ! -e $keys/public.pem ]]; then
+  ukify genkey --config="$tmp/uki.conf"
+fi
+if [[ $mode == --install ]]; then
+  preset=/etc/mkinitcpio.d/linux.preset
+  image=/boot/EFI/Linux/moonrise-tpm.efi
+  systemd-cryptenroll "$dev" | grep -Eq '[[:space:]]tpm2$'
+  grep -Fxq 'fallback_uki="/boot/EFI/Linux/moonrise-recovery.efi"' "$preset"
+  install -m600 "$tmp/cmdline" /etc/kernel/moonrise-tpm.cmdline
+  install -m600 "$tmp/uki.conf" "$keys/uki.conf"
+  # Use the system config for modules and compression, with the tested hook order.
+  { echo 'source /etc/mkinitcpio.conf'; grep '^HOOKS=' "$tmp/config"; } > "$keys/mkinitcpio.conf"
+  if ! grep -Fxq '# Moonrise TPM' "$preset"; then
+    [[ ! -e $image ]]
+    cat >> "$preset" <<'PRESET'
+
+# Moonrise TPM
+PRESETS+=(moonrise)
+moonrise_uki="/boot/EFI/Linux/moonrise-tpm.efi"
+moonrise_config="/etc/kernel/moonrise-pcr/mkinitcpio.conf"
+moonrise_cmdline="/etc/kernel/moonrise-tpm.cmdline"
+moonrise_options="--ukiconfig /etc/kernel/moonrise-pcr/uki.conf"
+PRESET
+  fi
+  mkinitcpio -p linux
+  sbctl verify "$image" | grep -F "$image is signed"
+  sbctl verify /boot/EFI/Linux/moonrise-recovery.efi | grep -F 'moonrise-recovery.efi is signed'
+else
+  image=$tmp/trial.efi
+  mkinitcpio -c "$tmp/config" -k /boot/vmlinuz-linux --cmdline "$tmp/cmdline" \
+    --ukiconfig "$tmp/uki.conf" -U "$image"
+fi
+objcopy --dump-section .initrd="$tmp/initrd" --dump-section .pcrpkey="$tmp/pub" \
+  --dump-section .pcrsig="$tmp/sig" --dump-section .cmdline="$tmp/embedded" "$image" "$tmp/copy"
+cmp "$keys/public.pem" "$tmp/pub"
+grep -q sha256 "$tmp/sig"
+[[ $(tr -d '\0' < "$tmp/embedded" | sed 's/ *$//') == "$(<"$tmp/cmdline")" ]]
+lsinitcpio "$tmp/initrd" > "$tmp/files"
+for part in systemd-cryptsetup systemd-pcrphase-initrd.service systemd-hibernate-resume-generator libcryptsetup-token-systemd-tpm2.so moonrise.plymouth; do
+  grep -Fq "$part" "$tmp/files"
+done
+if [[ $mode == --install ]]; then
+  bootctl set-default "${image##*/}"
+  rm -f "$trial"
+else
+  install -m600 "$image" "$trial.new"
+  cmp "$image" "$trial.new"
+  mv "$trial.new" "$trial"
+  sbctl verify "$trial" | grep -F "$trial is signed"
+  bootctl set-oneshot "${trial##*/}"
+fi

@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Enable an authenticated graphical login on the next boot.
+set -euo pipefail
+if (( EUID != 0 )); then exec sudo "$0"; fi
+account=${SUDO_USER:?Run this script from the desktop account}
+[[ $account != root && $account =~ ^[a-zA-Z0-9_.-]+$ ]]
+src="$(cd "$(dirname "$(realpath "$0")")/../system/etc/greetd" && pwd)"
+override=/etc/systemd/system/getty@tty1.service.d/override.conf
+for cmd in greetd cage regreet uwsm zsh; do command -v "$cmd" >/dev/null; done
+if [[ -e /etc/systemd/system/display-manager.service ]] &&
+   ! systemctl is-enabled --quiet greetd.service; then
+  echo 'Another display manager is enabled.' >&2
+  exit 1
+fi
+if [[ -f $override ]] && ! cmp -s "$override" - <<EOF_OVERRIDE
+[Service]
+ExecStart=
+ExecStart=-/usr/bin/agetty --autologin ${SUDO_USER:-$USER} --noclear %I \$TERM
+EOF_OVERRIDE
+then
+  echo "Unrecognized tty1 override at $override" >&2
+  exit 1
+fi
+
+install -Dm755 "$src/moonrise-session" /usr/local/bin/moonrise-session
+install -Dm644 "$src/regreet.css" /etc/greetd/regreet.css
+if [[ ! -f /usr/share/plymouth/themes/moonrise/watermark.png ]]; then
+  sed -i '/background-image: url/d' /etc/greetd/regreet.css
+fi
+install -Dm644 "$src/moonrise.desktop" /usr/share/wayland-sessions/moonrise.desktop
+install -Dm644 "$src/regreet.toml" /etc/greetd/regreet.toml
+# Seed the local account only. ReGreet remembers subsequent session choices.
+install -d -o greeter -g greeter -m750 /var/lib/regreet
+runuser -u greeter -- bash -ec '
+  umask 077
+  cd /var/lib/regreet
+  tmp=$(mktemp)
+  printf "last_user = \"%s\"\n\n[user_to_last_sess]\n\"%s\" = \"Moonrise\"\n" "$1" "$1" > "$tmp"
+  mv "$tmp" state.toml
+' _ "$account"
+install -Dm644 "$src/config.toml" /etc/greetd/config.toml
+systemctl enable getty@tty2.service greetd.service
+if [[ -f $override ]]; then
+  mv "$override" "$override.before-greetd"
+fi
+systemctl disable getty@tty1.service
+systemctl daemon-reload
