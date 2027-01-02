@@ -1,0 +1,12 @@
+[Unit]
+Description=Keep laptop reachable with the lid closed on AC
+ConditionPathExistsGlob=/sys/class/power_supply/BAT*
+
+[Service]
+ExecStart=%h/.local/libexec/clamshell-power
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

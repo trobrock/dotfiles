@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Opt in on this laptop only. Run as the Hyprland user.
+set -euo pipefail
+repo=$(dirname "$(dirname "$(realpath "$0")")")
+units=(clamshell.service clamshell-power.service)
+case "${1:-}" in
+  enable)
+    for helper in clamshell-power clamshell-display; do
+      /usr/bin/install -Dm755 "$repo/system/usr/local/libexec/$helper" "$HOME/.local/libexec/$helper"
+    done
+    for unit in "${units[@]}"; do
+      /usr/bin/install -Dm644 "$repo/system/etc/systemd/user/$unit" "$HOME/.config/systemd/user/$unit"
+    done
+    systemctl --user daemon-reload
+    systemctl --user enable "${units[@]}"
+    systemctl --user restart "${units[@]}"
+    if [[ $(loginctl show-user "$USER" -p Linger --value) != yes ]]; then
+      echo "Without user lingering, the AC policy only runs while logged in."
+    fi
+    ;;
+  disable)
+    systemctl --user disable --now "${units[@]}"
+    ;;
+  *) echo "Usage: $0 enable|disable" >&2; exit 2 ;;
+esac
