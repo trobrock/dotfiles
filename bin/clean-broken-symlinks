@@ -7,7 +7,7 @@ remove_broken_links() {
   local pattern="$2"
   local find_args="$3"
 
-  [ -e "$path" ] || return
+  [ -e "$path" ] || return 0
 
   find "$path" $find_args -type l | while read -r link; do
     if [ ! -e "$link" ]; then
@@ -45,7 +45,7 @@ remove_absolute_links() {
   local repo_dir
   repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-  [ -e "$path" ] || return
+  [ -e "$path" ] || return 0
 
   find "$path" $find_args -type l | while read -r link; do
     if is_systemd_enablement_link "$link"; then

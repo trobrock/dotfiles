@@ -76,10 +76,11 @@ is_desktop_profile() {
   [ "$DOTFILES_PROFILE" = "desktop" ]
 }
 
-stow_package() {
+stow_package() (
+  set -o pipefail
   local package="$1"
   stow --verbose=2 --dotfiles --no-folding --adopt -t "$HOME" -d "$REPO_DIR" "$package" 2>&1 | clean_stow_output
-}
+)
 
 unstow_package() {
   local package="$1"
