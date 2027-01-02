@@ -1,0 +1,49 @@
+#!/usr/bin/python -I
+"""Keep the lid from suspending an AC-powered laptop, including at the greeter."""
+
+import os
+import sys
+
+import dbus
+from dbus.mainloop.glib import DBusGMainLoop
+from gi.repository import GLib
+
+DBusGMainLoop(set_as_default=True)
+bus = dbus.SystemBus()
+login = bus.get_object("org.freedesktop.login1", "/org/freedesktop/login1")
+power = bus.get_object("org.freedesktop.UPower", "/org/freedesktop/UPower")
+loop = GLib.MainLoop()
+inhibitor = None
+
+
+def refresh(*_):
+    global inhibitor
+    try:
+        props = "org.freedesktop.DBus.Properties"
+        manager = "org.freedesktop.login1.Manager"
+        on_ac = login.Get(manager, "OnExternalPower", dbus_interface=props)
+        if on_ac and inhibitor is None:
+            inhibitor = login.Inhibit(
+                "handle-lid-switch", "Clamshell", "Stay reachable on AC", "block",
+                dbus_interface=manager,
+            ).take()
+            print("AC connected, lid suspension inhibited", flush=True)
+        elif not on_ac and inhibitor is not None:
+            # logind rechecks the closed lid as soon as the last holder releases it.
+            os.close(inhibitor)
+            inhibitor = None
+            print("On battery, lid handling returned to logind", flush=True)
+    except dbus.DBusException as error:
+        print(error, file=sys.stderr)
+        loop.quit()
+        return False
+    return True
+
+
+power.connect_to_signal("PropertiesChanged", refresh,
+                        dbus_interface="org.freedesktop.DBus.Properties")
+# Handle missed power events, including a UPower restart.
+GLib.timeout_add_seconds(5, refresh)
+if refresh():
+    loop.run()
+sys.exit(1)

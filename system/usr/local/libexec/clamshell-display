@@ -1,0 +1,125 @@
+#!/usr/bin/python
+"""Handle Hyprland displays and locking independently of the AC lid policy."""
+
+import json
+import os
+import re
+import signal
+import socket
+import subprocess
+import sys
+from pathlib import Path
+
+import dbus
+from dbus.mainloop.glib import DBusGMainLoop
+from gi.repository import GLib, GLibUnix
+
+
+def hyprctl(*args):
+    return subprocess.check_output(["hyprctl", *args], text=True, timeout=3).strip()
+
+
+class Clamshell:
+    def __init__(self):
+        self.bus = dbus.SystemBus()
+        self.login = self.bus.get_object("org.freedesktop.login1", "/org/freedesktop/login1")
+        self.power = self.bus.get_object("org.freedesktop.UPower", "/org/freedesktop/UPower")
+        self.locked_for_lid = False
+        self.panel = None
+        self.loop = GLib.MainLoop()
+        self.failed = False
+
+    def restore(self):
+        if self.panel:
+            # Reapply the configured scale, position and mode.
+            hyprctl("reload")
+            self.panel = None
+
+    def update(self):
+        interface = "org.freedesktop.login1.Manager"
+        props = "org.freedesktop.DBus.Properties"
+        powered = not self.power.Get("org.freedesktop.UPower", "OnBattery", dbus_interface=props)
+        powered = powered and self.login.Get(interface, "OnExternalPower", dbus_interface=props)
+        if not self.login.Get(interface, "LidClosed", dbus_interface=props):
+            self.locked_for_lid = False
+            self.restore()
+            return
+        if not powered:
+            self.restore()
+            return
+        outputs = json.loads(hyprctl("-j", "monitors", "all"))
+        external = any(
+            m["name"].startswith(("DP-", "HDMI-", "DVI-", "VGA-"))
+            and not m["disabled"] and m.get("mirrorOf", "none") == "none"
+            for m in outputs
+        )
+        if not external:
+            if not self.locked_for_lid:
+                session = subprocess.check_output(
+                    ["loginctl", "show-user", str(os.getuid()), "-p", "Display", "--value"],
+                    text=True, timeout=3,
+                ).strip()
+                if not session:
+                    raise RuntimeError("No graphical login session to lock")
+                subprocess.run(["loginctl", "lock-session", session], check=True, timeout=3)
+                self.locked_for_lid = True
+            self.restore()
+            return
+
+        self.locked_for_lid = False
+        for output in outputs:
+            name = output["name"]
+            if re.fullmatch(r"(eDP|LVDS|DSI)-[0-9]+", name) and not output["disabled"]:
+                self.panel = name
+                result = hyprctl("eval", f'hl.monitor({{ output = "{name}", disabled = true }})')
+                if result != "ok":
+                    raise RuntimeError(result)
+                break
+
+    def refresh(self):
+        try:
+            self.update()
+        except Exception as error:
+            print(error, file=sys.stderr)
+            self.failed = True
+            self.loop.quit()
+
+    def run(self):
+        path = Path(os.environ["XDG_RUNTIME_DIR"]) / "hypr" / os.environ["HYPRLAND_INSTANCE_SIGNATURE"]
+        with socket.socket(socket.AF_UNIX) as events:
+            events.connect(str(path / ".socket2.sock"))
+            pending = b""
+
+            def monitor_event(*_):
+                nonlocal pending
+                data = events.recv(65536)
+                if not data:
+                    self.loop.quit()
+                    return False
+                *lines, pending = (pending + data).split(b"\n")
+                changes = (b"monitoradded>>", b"monitorremoved>>", b"configreloaded>>")
+                if any(line.startswith(changes) for line in lines):
+                    self.refresh()
+                return True
+
+            def property_changed(_interface, changed, invalidated):
+                if {"LidClosed", "OnBattery"} & (set(changed) | set(invalidated)):
+                    self.refresh()
+
+            for obj in (self.login, self.power):
+                obj.connect_to_signal("PropertiesChanged", property_changed,
+                                      dbus_interface="org.freedesktop.DBus.Properties")
+            GLib.io_add_watch(events.fileno(), GLib.PRIORITY_DEFAULT,
+                              GLib.IO_IN | GLib.IO_HUP, monitor_event)
+            GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda *_: self.loop.quit())
+            try:
+                self.update()
+                self.loop.run()
+            finally:
+                self.restore()
+        return int(self.failed)
+
+
+if __name__ == "__main__":
+    DBusGMainLoop(set_as_default=True)
+    raise SystemExit(Clamshell().run())

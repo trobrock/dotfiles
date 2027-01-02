@@ -1,0 +1,13 @@
+[Unit]
+Description=Manage Hyprland displays and locking on lid changes
+PartOf=graphical-session.target
+ConditionEnvironment=HYPRLAND_INSTANCE_SIGNATURE
+ConditionPathExistsGlob=/sys/class/power_supply/BAT*
+
+[Service]
+ExecStart=%h/.local/libexec/clamshell-display
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target

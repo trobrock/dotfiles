@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Query only while the menu is open. A temporary inhibitor is not a missing capability.
+set -eu
+capability() {
+  local reply
+  reply=$(busctl --timeout=2 call org.freedesktop.login1 /org/freedesktop/login1 \
+    org.freedesktop.login1.Manager "Can$1") || reply='s "unknown"'
+  case "$reply" in
+    's "yes"'|'s "challenge"') echo ready ;;
+    's "inhibited"') echo blocked ;;
+    *) echo unavailable ;;
+  esac
+}
+
+units=(clamshell.service clamshell-power.service)
+lid=absent
+if [[ -f $HOME/.config/systemd/user/clamshell.service &&
+      -f $HOME/.config/systemd/user/clamshell-power.service ]]; then
+  lid=off
+  if [[ $(systemctl --user is-enabled "${units[@]}" || :) == $'enabled\nenabled' ]]; then
+    lid=inactive
+    if [[ $(systemctl --user is-active "${units[@]}" || :) == $'active\nactive' ]]; then
+      lid=on
+    fi
+  fi
+fi
+
+locks=$(systemd-inhibit --list --json=short)
+jq -c --arg suspend "$(capability Suspend)" --arg hibernate "$(capability Hibernate)" \
+  --arg combined "$(capability SuspendThenHibernate)" --arg lid "$lid" '
+  def holders($type): [.[] | select(.mode == "block" or .mode == "block-weak")
+    | select(.what | split(":") | index($type)) | .who] | unique | join(", ");
+  {suspend: $suspend, hibernate: $hibernate, "suspend-then-hibernate": $combined,
+   lid: $lid, sleep: holders("sleep"), idle: holders("idle")}' <<<"$locks"

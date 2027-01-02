@@ -214,8 +214,8 @@ Pill {
             visible: !root.compact
             text: root.services.idleInhibited ? "󰅶" : "󰛊"
             foreground: root.monochrome ? root.theme.subtext : root.services.idleInhibited ? root.theme.green : root.theme.yellow
-            tooltip: root.services.idleInhibited ? "Idle inhibited (click to allow idle)" : "Idle allowed (click to inhibit)"
-            onActivated: root.services.idleInhibited = !root.services.idleInhibited
+            tooltip: root.services.idleInhibited ? "Idle inhibited (click to allow idle)" : "Keep awake off (click to inhibit idle)"
+            onActivated: root.services.toggleIdle()
         }
 
         StatusButton {
